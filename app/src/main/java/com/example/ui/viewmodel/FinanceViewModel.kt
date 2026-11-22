@@ -376,24 +376,28 @@ class FinanceViewModel(
         notes: String?
     ) {
         viewModelScope.launch {
-            val (month, year) = FinanceFormatter.extractMonthAndYear(dateMillis)
-            val entity = TransactionEntity(
-                id = existingId ?: 0L,
-                date = dateMillis,
-                description = description.trim(),
-                categoryId = categoryId,
-                type = type,
-                amount = amount,
-                notes = notes?.trim()?.takeIf { it.isNotEmpty() },
-                month = month,
-                year = year
-            )
-            if (existingId == null || existingId == 0L) {
-                repository.insertTransaction(entity)
-                _events.emit(FinanceEvent.ShowMessage("Transaction added"))
-            } else {
-                repository.updateTransaction(entity)
-                _events.emit(FinanceEvent.ShowMessage("Transaction updated"))
+            try {
+                val (month, year) = FinanceFormatter.extractMonthAndYear(dateMillis)
+                val entity = TransactionEntity(
+                    id = existingId ?: 0L,
+                    date = dateMillis,
+                    description = description.trim(),
+                    categoryId = categoryId,
+                    type = type,
+                    amount = amount,
+                    notes = notes?.trim()?.takeIf { it.isNotEmpty() },
+                    month = month,
+                    year = year
+                )
+                if (existingId == null || existingId == 0L) {
+                    repository.insertTransaction(entity)
+                    _events.emit(FinanceEvent.ShowMessage("Transaction added"))
+                } else {
+                    repository.updateTransaction(entity)
+                    _events.emit(FinanceEvent.ShowMessage("Transaction updated"))
+                }
+            } catch (e: Exception) {
+                _events.emit(FinanceEvent.ShowMessage("Could not save transaction: ${e.message ?: "Invalid category"}"))
             }
         }
     }
@@ -407,7 +411,10 @@ class FinanceViewModel(
 
     fun undoDeleteTransaction(transaction: TransactionEntity) {
         viewModelScope.launch {
-            repository.insertTransaction(transaction)
+            val restored = repository.insertTransactions(listOf(transaction))
+            if (restored == 0) {
+                _events.emit(FinanceEvent.ShowMessage("Could not restore entry: its category was removed"))
+            }
         }
     }
 
@@ -422,8 +429,12 @@ class FinanceViewModel(
     fun undoDeleteTransactions(transactions: List<TransactionEntity>) {
         if (transactions.isEmpty()) return
         viewModelScope.launch {
-            repository.insertTransactions(transactions)
-            _events.emit(FinanceEvent.ShowMessage("Restored ${transactions.size} transactions"))
+            val restored = repository.insertTransactions(transactions)
+            if (restored > 0) {
+                _events.emit(FinanceEvent.ShowMessage("Restored $restored ${if (restored == 1) "transaction" else "transactions"}"))
+            } else {
+                _events.emit(FinanceEvent.ShowMessage("Could not restore entries: categories were removed"))
+            }
         }
     }
 
@@ -434,12 +445,16 @@ class FinanceViewModel(
     ) {
         if (transactionIds.isEmpty()) return
         viewModelScope.launch {
-            repository.bulkUpdateTransactionsCategory(transactionIds, categoryId, type)
-            _events.emit(
-                FinanceEvent.ShowMessage(
-                    "Updated ${transactionIds.size} ${if (transactionIds.size == 1) "entry" else "entries"}"
+            val updated = repository.bulkUpdateTransactionsCategory(transactionIds, categoryId, type)
+            if (updated > 0) {
+                _events.emit(
+                    FinanceEvent.ShowMessage(
+                        "Updated $updated ${if (updated == 1) "entry" else "entries"}"
+                    )
                 )
-            )
+            } else {
+                _events.emit(FinanceEvent.ShowMessage("Selected category is no longer available"))
+            }
         }
     }
 

@@ -22,7 +22,7 @@ interface FinanceRepository {
 
     suspend fun ensureSeededCategories()
     suspend fun insertTransaction(transaction: TransactionEntity): Long
-    suspend fun insertTransactions(transactions: List<TransactionEntity>)
+    suspend fun insertTransactions(transactions: List<TransactionEntity>): Int
     suspend fun updateTransaction(transaction: TransactionEntity)
     suspend fun deleteTransaction(transaction: TransactionEntity)
     suspend fun deleteTransactions(transactions: List<TransactionEntity>)
@@ -30,7 +30,7 @@ interface FinanceRepository {
         transactionIds: List<Long>,
         categoryId: Long,
         type: TransactionType
-    )
+    ): Int
 
     suspend fun upsertBudget(categoryId: Long, year: Int, month: String, monthlyLimit: Double)
     suspend fun copyPreviousMonthBudgets(targetYear: Int, targetMonth: String): Int
@@ -97,9 +97,15 @@ class RoomFinanceRepository(
     override suspend fun insertTransaction(transaction: TransactionEntity): Long =
         transactionDao.insertTransaction(transaction)
 
-    override suspend fun insertTransactions(transactions: List<TransactionEntity>) {
-        if (transactions.isNotEmpty()) {
-            transactionDao.insertTransactions(transactions)
+    override suspend fun insertTransactions(transactions: List<TransactionEntity>): Int {
+        if (transactions.isEmpty()) return 0
+        return database.withTransaction {
+            val validCategoryIds = categoryDao.getAllCategoriesOnce().map { it.id }.toSet()
+            val restorable = transactions.filter { it.categoryId in validCategoryIds }
+            if (restorable.isNotEmpty()) {
+                transactionDao.insertTransactions(restorable)
+            }
+            restorable.size
         }
     }
 
@@ -122,12 +128,16 @@ class RoomFinanceRepository(
         transactionIds: List<Long>,
         categoryId: Long,
         type: TransactionType
-    ) {
-        if (transactionIds.isEmpty()) return
-        database.withTransaction {
+    ): Int {
+        if (transactionIds.isEmpty()) return 0
+        return database.withTransaction {
+            val category = categoryDao.getCategoryById(categoryId)
+                ?: return@withTransaction 0
+            if (category.isDeleted) return@withTransaction 0
             transactionIds.chunked(500).forEach { chunk ->
                 transactionDao.updateTransactionsCategoryAndType(chunk, categoryId, type)
             }
+            transactionIds.size
         }
     }
 
@@ -252,6 +262,13 @@ class RoomFinanceRepository(
     )
 
     override suspend fun restoreFromSnapshot(snapshot: BackupSnapshot) {
+        val categoryIds = snapshot.categories.map { it.id }.toSet()
+        require(snapshot.transactions.all { it.categoryId in categoryIds }) {
+            "Backup contains transactions referencing missing categories"
+        }
+        require(snapshot.budgets.all { it.categoryId in categoryIds }) {
+            "Backup contains budgets referencing missing categories"
+        }
         database.withTransaction {
             budgetDao.deleteAllBudgets()
             transactionDao.deleteAllTransactions()

@@ -202,6 +202,8 @@ object BackupExportManager {
         val transactions = buildList {
             for (i in 0 until txJson.length()) {
                 val obj = txJson.getJSONObject(i)
+                val amount = obj.getDouble("amount")
+                require(amount.isFinite() && amount >= 0.0) { "Invalid transaction amount in backup" }
                 add(
                     TransactionEntity(
                         id = obj.getLong("id"),
@@ -209,7 +211,7 @@ object BackupExportManager {
                         description = obj.getString("description"),
                         categoryId = obj.getLong("categoryId"),
                         type = TransactionType.fromString(obj.getString("type")),
-                        amount = obj.getDouble("amount"),
+                        amount = amount,
                         notes = obj.optString("notes").takeIf { it.isNotEmpty() && it != "null" },
                         month = obj.getString("month"),
                         year = obj.getInt("year")
@@ -222,11 +224,13 @@ object BackupExportManager {
         val budgets = buildList {
             for (i in 0 until budgetJson.length()) {
                 val obj = budgetJson.getJSONObject(i)
+                val limit = obj.getDouble("monthlyLimit")
+                require(limit.isFinite() && limit >= 0.0) { "Invalid budget limit in backup" }
                 add(
                     BudgetEntity(
                         id = obj.getLong("id"),
                         categoryId = obj.getLong("categoryId"),
-                        monthlyLimit = obj.getDouble("monthlyLimit"),
+                        monthlyLimit = limit,
                         year = obj.getInt("year"),
                         month = obj.getString("month")
                     )
@@ -238,12 +242,16 @@ object BackupExportManager {
         val goals = buildList {
             for (i in 0 until goalJson.length()) {
                 val obj = goalJson.getJSONObject(i)
+                val targetAmount = obj.getDouble("targetAmount")
+                val savedAmount = obj.getDouble("savedAmount")
+                require(targetAmount.isFinite() && targetAmount >= 0.0) { "Invalid goal target in backup" }
+                require(savedAmount.isFinite() && savedAmount >= 0.0) { "Invalid goal saved amount in backup" }
                 add(
                     SavingsGoalEntity(
                         id = obj.getLong("id"),
                         title = obj.getString("title"),
-                        targetAmount = obj.getDouble("targetAmount"),
-                        savedAmount = obj.getDouble("savedAmount"),
+                        targetAmount = targetAmount,
+                        savedAmount = savedAmount,
                         targetDate = obj.getLong("targetDate")
                     )
                 )

@@ -172,4 +172,81 @@ class ExampleRobolectricTest {
         assertTrue(!activity.isFinishing)
         controller.pause().stop().destroy()
     }
+
+    @Test
+    fun `database integrity guards reject invalid snapshots and handle missing categories safely`() = runTest {
+        val catId = repository.insertCategory(
+            CategoryEntity(
+                name = "Groceries",
+                hexColor = "#EA580C",
+                defaultType = TransactionType.EXPENSE,
+                icon = "shopping_cart"
+            )
+        )
+        val txId = repository.insertTransaction(
+            TransactionEntity(
+                date = FinanceFormatter.dateToMillis(2026, 8, 15),
+                description = "Keells",
+                categoryId = catId,
+                type = TransactionType.EXPENSE,
+                amount = 4500.0,
+                month = "Aug",
+                year = 2026
+            )
+        )
+        val savedTx = repository.observeAllTransactions().first().first { it.id == txId }
+
+        // 1. Delete transaction & its parent category -> undo must fail gracefully (0 restored, no crash)
+        repository.deleteTransaction(savedTx)
+        repository.deleteCategoryPermanently(catId, deleteAssociatedTransactions = false)
+        assertEquals(0, repository.insertTransactions(listOf(savedTx)))
+
+        // 2. Re-seed valid data, then attempt restoring a corrupt snapshot referencing missing category
+        val validCatId = repository.insertCategory(
+            CategoryEntity(
+                name = "Salary",
+                hexColor = "#15803D",
+                defaultType = TransactionType.INCOME,
+                icon = "payments"
+            )
+        )
+        repository.insertTransaction(
+            TransactionEntity(
+                date = FinanceFormatter.dateToMillis(2026, 8, 16),
+                description = "Payroll",
+                categoryId = validCatId,
+                type = TransactionType.INCOME,
+                amount = 100000.0,
+                month = "Aug",
+                year = 2026
+            )
+        )
+        val badSnapshot = com.example.data.repository.BackupSnapshot(
+            categories = emptyList(),
+            transactions = listOf(
+                TransactionEntity(
+                    id = 99L,
+                    date = FinanceFormatter.dateToMillis(2026, 8, 17),
+                    description = "Orphan",
+                    categoryId = 9999L,
+                    type = TransactionType.EXPENSE,
+                    amount = 500.0,
+                    month = "Aug",
+                    year = 2026
+                )
+            ),
+            budgets = emptyList(),
+            goals = emptyList()
+        )
+        val restoreFailed = runCatching { repository.restoreFromSnapshot(badSnapshot) }.isFailure
+        assertTrue(restoreFailed)
+        // Existing valid data must remain completely intact!
+        assertEquals(1, repository.observeAllTransactions().first().size)
+        assertEquals(1, repository.observeAllCategories().first().size)
+
+        // 3. Bulk update targeting a non-existent category returns 0 without modifying rows
+        val existingTxIds = repository.observeAllTransactions().first().map { it.id }
+        assertEquals(0, repository.bulkUpdateTransactionsCategory(existingTxIds, 9999L, TransactionType.EXPENSE))
+        assertEquals(validCatId, repository.observeAllTransactions().first().first().categoryId)
+    }
 }
