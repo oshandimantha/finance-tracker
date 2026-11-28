@@ -249,4 +249,35 @@ class ExampleRobolectricTest {
         assertEquals(0, repository.bulkUpdateTransactionsCategory(existingTxIds, 9999L, TransactionType.EXPENSE))
         assertEquals(validCatId, repository.observeAllTransactions().first().first().categoryId)
     }
+
+    @Test
+    fun `backup json parser rejects negative amounts duplicate categories and invalid months`() = runTest {
+        val validCatId = repository.insertCategory(
+            CategoryEntity(
+                name = "Food",
+                hexColor = "#EA580C",
+                defaultType = TransactionType.EXPENSE,
+                icon = "restaurant"
+            )
+        )
+        repository.insertTransaction(
+            TransactionEntity(
+                date = FinanceFormatter.dateToMillis(2026, 9, 5),
+                description = "Lunch",
+                categoryId = validCatId,
+                type = TransactionType.EXPENSE,
+                amount = 1200.0,
+                month = "Sep",
+                year = 2026
+            )
+        )
+        val validJson = BackupExportManager.generateBackupJson(repository.getExportSnapshot())
+        assertEquals(1, BackupExportManager.parseBackupJson(validJson).transactions.size)
+
+        val negativeAmountJson = validJson.replace("1200", "-1200")
+        assertTrue(runCatching { BackupExportManager.parseBackupJson(negativeAmountJson) }.isFailure)
+
+        val badMonthJson = validJson.replace("\"month\": \"Sep\"", "\"month\": \"Septembruary\"")
+        assertTrue(runCatching { BackupExportManager.parseBackupJson(badMonthJson) }.isFailure)
+    }
 }

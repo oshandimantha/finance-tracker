@@ -88,7 +88,7 @@ fun BudgetEditDialog(
                     OutlinedTextField(
                         value = limitText,
                         onValueChange = { input ->
-                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                            if (input.isEmpty() || (input.length <= 15 && input.matches(Regex("^\\d*\\.?\\d{0,2}$")))) {
                                 limitText = input
                                 errorMsg = null
                             }
@@ -124,7 +124,7 @@ fun BudgetEditDialog(
                     Button(
                         onClick = {
                             val value = if (limitText.isBlank()) 0.0 else limitText.toDoubleOrNull()
-                            if (value == null || value < 0.0) {
+                            if (value == null || !value.isFinite() || value < 0.0 || value > 1_000_000_000_000.0) {
                                 errorMsg = "Enter a valid amount (0 or higher)."
                             } else {
                                 onConfirm(value)

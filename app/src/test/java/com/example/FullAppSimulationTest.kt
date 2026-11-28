@@ -126,7 +126,7 @@ class FullAppSimulationTest {
             .performScrollToNode(hasTestTag("app_info_button"))
         composeRule.onNodeWithTag("app_info_button").performClick()
         composeRule.waitForIdle()
-        composeRule.onNode(hasText("App v1.2") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        composeRule.onNode(hasText("App v1.3") and hasAnyAncestor(isDialog())).assertIsDisplayed()
         composeRule.onNode(hasText("Developed by Oshan Dimantha") and hasAnyAncestor(isDialog())).assertIsDisplayed()
         composeRule.onNode(hasText("Close") and hasAnyAncestor(isDialog())).performClick()
         composeRule.waitForIdle()

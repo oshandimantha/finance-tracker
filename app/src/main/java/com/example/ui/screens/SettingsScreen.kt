@@ -373,7 +373,16 @@ fun SettingsScreen(
                         SecurityPrivacyCard(
                             appLockEnabled = appLockEnabled,
                             privacyScreenEnabled = privacyScreenEnabled,
-                            onToggleAppLock = onToggleAppLock,
+                            onToggleAppLock = { enable ->
+                                if (enable) {
+                                    val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+                                    if (keyguard == null || !keyguard.isDeviceSecure) {
+                                        onNotifyMessage("Set a device PIN, pattern, or fingerprint in Android Settings first.")
+                                        return@SecurityPrivacyCard
+                                    }
+                                }
+                                onToggleAppLock(enable)
+                            },
                             onTogglePrivacyScreen = onTogglePrivacyScreen
                         )
                     }
@@ -447,7 +456,12 @@ fun SettingsScreen(
                                 Button(
                                     onClick = {
                                         scope.launch {
-                                            val content = onBuildJsonBackup()
+                                            val contentResult = runCatching { onBuildJsonBackup() }
+                                            val content = contentResult.getOrNull()
+                                            if (content == null) {
+                                                onNotifyMessage("Failed to prepare backup: ${contentResult.exceptionOrNull()?.message ?: "Unknown error"}")
+                                                return@launch
+                                            }
                                             val launched = shareBackupToGoogleDrive(
                                                 context = context,
                                                 fileName = "${sanitizeFileName(businessName)}_backup.json",
@@ -919,12 +933,44 @@ private suspend fun writeTextToUri(context: Context, uri: Uri, content: String):
         }
     }
 
+private const val MAX_BACKUP_READ_BYTES = 20 * 1024 * 1024 // 20 MB safety cap
+private const val BACKUP_CACHE_MAX_AGE_MS = 60 * 60 * 1000L // 1 hour
+
 private suspend fun readTextFromUri(context: Context, uri: Uri): Result<String> =
     withContext(Dispatchers.IO) {
         runCatching {
-            val stream = context.contentResolver.openInputStream(uri)
+            val resolver = context.contentResolver
+            try {
+                resolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                    val declaredLen = afd.length
+                    if (declaredLen > MAX_BACKUP_READ_BYTES) {
+                        throw IllegalArgumentException("Selected file exceeds 20 MB backup size limit")
+                    }
+                }
+            } catch (e: IllegalArgumentException) {
+                throw e
+            } catch (_: Exception) {
+                // Some virtual providers do not expose asset length; enforce byte cap while reading
+            }
+
+            val stream = resolver.openInputStream(uri)
                 ?: throw IllegalStateException("Storage provider could not open the selected file")
-            val text = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val bytes = stream.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val read = input.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    if (total > MAX_BACKUP_READ_BYTES) {
+                        throw IllegalArgumentException("Selected file exceeds 20 MB backup size limit")
+                    }
+                    out.write(buf, 0, read)
+                }
+                out.toByteArray()
+            }
+            val text = bytes.toString(Charsets.UTF_8)
             require(text.isNotBlank()) { "Selected backup file is empty (0 bytes)" }
             text
         }
@@ -1100,6 +1146,13 @@ private suspend fun shareBackupToGoogleDrive(
             val bytes = jsonContent.toByteArray(Charsets.UTF_8)
             if (bytes.isEmpty()) return@withContext null
             val backupDir = java.io.File(context.cacheDir, "backups").apply { mkdirs() }
+            // Prune stale cached backup files from prior sessions while preserving recent uploads
+            val cutoff = System.currentTimeMillis() - BACKUP_CACHE_MAX_AGE_MS
+            backupDir.listFiles()?.forEach { existing ->
+                if (existing.isFile && existing.lastModified() < cutoff) {
+                    existing.delete()
+                }
+            }
             val outFile = java.io.File(backupDir, fileName)
             java.io.FileOutputStream(outFile).use { out ->
                 out.write(bytes)
@@ -1131,20 +1184,9 @@ private suspend fun shareBackupToGoogleDrive(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
-        // Grant explicit read permission to Google Drive and resolved share targets
-        val resolved = context.packageManager.queryIntentActivities(sendIntent, 0)
-        resolved.forEach { info ->
-            try {
-                context.grantUriPermission(
-                    info.activityInfo.packageName,
-                    fileUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (_: Exception) {
-            }
-        }
 
-        // Prefer Google Drive directly if installed on the user's device; otherwise open system chooser
+        // Prefer Google Drive directly if installed; grant URI read access only to Drive when launching directly.
+        // For chooser fallback, clipData + FLAG_GRANT_READ_URI_PERMISSION scopes the grant to the user's chosen target.
         val driveIntent = Intent(sendIntent).apply {
             setPackage("com.google.android.apps.docs")
         }

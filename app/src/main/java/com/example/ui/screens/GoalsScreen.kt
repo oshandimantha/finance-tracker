@@ -25,7 +25,9 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +76,7 @@ fun GoalsScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<SavingsGoalEntity?>(null) }
     var depositingGoal by remember { mutableStateOf<SavingsGoalEntity?>(null) }
+    var pendingDeleteGoal by remember { mutableStateOf<SavingsGoalEntity?>(null) }
 
     if (showCreateDialog || editingGoal != null) {
         GoalEditorDialog(
@@ -96,6 +100,38 @@ fun GoalsScreen(
             onDeposit = { amount, alsoLogTx ->
                 onDepositToGoal(goal.id, amount, alsoLogTx)
                 depositingGoal = null
+            }
+        )
+    }
+
+    pendingDeleteGoal?.let { goal ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteGoal = null },
+            title = { Text("Delete Savings Goal?") },
+            text = {
+                Text(
+                    "Remove \"${goal.title}\" (${FinanceFormatter.formatLkr(goal.savedAmount)} saved)? You can undo right after deleting."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteGoal(goal)
+                        pendingDeleteGoal = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("confirm_delete_goal_button")
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteGoal = null }) {
+                    Text("Cancel")
+                }
             }
         )
     }
@@ -189,7 +225,7 @@ fun GoalsScreen(
                                     item = goalUi,
                                     onDepositClick = { depositingGoal = goalUi.goal },
                                     onEditClick = { editingGoal = goalUi.goal },
-                                    onDeleteClick = { onDeleteGoal(goalUi.goal) }
+                                    onDeleteClick = { pendingDeleteGoal = goalUi.goal }
                                 )
                             }
                         }

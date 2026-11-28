@@ -6,6 +6,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
@@ -35,26 +36,29 @@ object FinanceFormatter {
     }
 
     fun formatLkr(amount: Double): String {
+        val safe = if (amount.isFinite()) amount else 0.0
         val fmt = currencyFormat.get()!!
-        return if (amount < 0.0) {
-            "-Rs ${fmt.format(abs(amount))}"
+        return if (safe < 0.0) {
+            "-Rs ${fmt.format(abs(safe))}"
         } else {
-            "Rs ${fmt.format(amount)}"
+            "Rs ${fmt.format(safe)}"
         }
     }
 
     fun formatSignedLkr(amount: Double): String {
+        val safe = if (amount.isFinite()) amount else 0.0
         val fmt = currencyFormat.get()!!
         return when {
-            amount > 0.0 -> "+Rs ${fmt.format(amount)}"
-            amount < 0.0 -> "-Rs ${fmt.format(abs(amount))}"
+            safe > 0.0 -> "+Rs ${fmt.format(safe)}"
+            safe < 0.0 -> "-Rs ${fmt.format(abs(safe))}"
             else -> "Rs 0.00"
         }
     }
 
     fun formatCompactLkr(amount: Double): String {
-        val absVal = abs(amount)
-        val sign = if (amount < 0) "-" else ""
+        val safe = if (amount.isFinite()) amount else 0.0
+        val absVal = abs(safe)
+        val sign = if (safe < 0) "-" else ""
         return when {
             absVal >= 1_000_000.0 -> "${sign}Rs ${String.format(Locale.US, "%.1fM", absVal / 1_000_000.0)}"
             absVal >= 1_000.0 -> "${sign}Rs ${String.format(Locale.US, "%.1fk", absVal / 1_000.0)}"
@@ -63,7 +67,8 @@ object FinanceFormatter {
     }
 
     fun formatPercent(ratio: Double): String {
-        return String.format(Locale.US, "%.1f%%", ratio * 100.0)
+        val safe = if (ratio.isFinite()) ratio else 0.0
+        return String.format(Locale.US, "%.1f%%", safe * 100.0)
     }
 
     fun formatDateHeader(timestamp: Long): String {
@@ -132,5 +137,39 @@ object FinanceFormatter {
             set(Calendar.MILLISECOND, 0)
         }
         return cal.timeInMillis
+    }
+
+    fun localMillisToUtcMidnight(localMillis: Long): Long {
+        val localCal = Calendar.getInstance().apply { timeInMillis = localMillis }
+        val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(
+                localCal.get(Calendar.YEAR),
+                localCal.get(Calendar.MONTH),
+                localCal.get(Calendar.DAY_OF_MONTH),
+                0, 0, 0
+            )
+            set(Calendar.MILLISECOND, 0)
+        }
+        return utcCal.timeInMillis
+    }
+
+    fun utcDatePickerMillisToLocalNoon(
+        utcMillis: Long,
+        localTimeZone: TimeZone = TimeZone.getDefault()
+    ): Long {
+        val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = utcMillis
+        }
+        val localCal = Calendar.getInstance(localTimeZone).apply {
+            set(Calendar.YEAR, utcCal.get(Calendar.YEAR))
+            set(Calendar.MONTH, utcCal.get(Calendar.MONTH))
+            set(Calendar.DAY_OF_MONTH, utcCal.get(Calendar.DAY_OF_MONTH))
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return localCal.timeInMillis
     }
 }

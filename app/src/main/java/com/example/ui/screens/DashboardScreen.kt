@@ -149,8 +149,6 @@ private fun DashboardContent(
             item {
                 ExecutiveKpiSection(
                     summary = state.summary,
-                    periodLabel = state.period.label,
-                    transactionCount = state.transactionCount,
                     onAddTransactionClick = onAddTransactionClick
                 )
             }
@@ -192,8 +190,6 @@ private fun DashboardContent(
 @Composable
 private fun ExecutiveKpiSection(
     summary: DashboardSummary,
-    periodLabel: String,
-    transactionCount: Int,
     onAddTransactionClick: () -> Unit
 ) {
     val financeColors = LocalFinanceColors.current
@@ -223,37 +219,20 @@ private fun ExecutiveKpiSection(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AccountBalance,
-                                contentDescription = "Total Net Worth",
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = "Total Net Worth",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = "$periodLabel • $transactionCount tx",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.AccountBalance,
+                            contentDescription = "Total Net Worth",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "Total Net Worth",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
+                        )
                     }
 
                     Text(
@@ -264,14 +243,9 @@ private fun ExecutiveKpiSection(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "$periodLabel Net Cash + Investments",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
-                        )
                         Surface(
                             onClick = onAddTransactionClick,
                             shape = RoundedCornerShape(50),
@@ -687,7 +661,7 @@ private fun MoMVarianceRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)

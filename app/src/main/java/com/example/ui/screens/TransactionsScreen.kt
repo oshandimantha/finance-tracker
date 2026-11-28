@@ -921,7 +921,7 @@ private fun TransactionLedgerCard(
                     Text(
                         text = tx.description,
                         style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Row(
@@ -937,6 +937,7 @@ private fun TransactionLedgerCard(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = typeColor,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -945,7 +946,8 @@ private fun TransactionLedgerCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                     }
                     if (!tx.notes.isNullOrBlank()) {

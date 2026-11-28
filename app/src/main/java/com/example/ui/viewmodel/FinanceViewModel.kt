@@ -21,6 +21,7 @@ import com.example.domain.model.PeriodFilter
 import com.example.domain.model.TransactionDateGroup
 import com.example.domain.model.TransactionItemUi
 import com.example.domain.model.TransactionType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -38,6 +40,7 @@ sealed interface FinanceEvent {
     data class ShowMessage(val message: String) : FinanceEvent
     data class TransactionDeleted(val transaction: TransactionEntity) : FinanceEvent
     data class TransactionsBulkDeleted(val transactions: List<TransactionEntity>) : FinanceEvent
+    data class GoalDeleted(val goal: SavingsGoalEntity) : FinanceEvent
 }
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -160,6 +163,7 @@ class FinanceViewModel(
             transactionCount = filteredTx.size
         ) as DashboardUiState
     }
+        .flowOn(Dispatchers.Default)
         .catch { emit(DashboardUiState.Error(it.message ?: "Failed to load dashboard")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardUiState.Loading)
 
@@ -215,6 +219,7 @@ class FinanceViewModel(
             totalCount = filtered.size
         ) as TransactionsUiState
     }
+        .flowOn(Dispatchers.Default)
         .catch { emit(TransactionsUiState.Error(it.message ?: "Failed to load transactions")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TransactionsUiState.Loading)
 
@@ -257,6 +262,7 @@ class FinanceViewModel(
             items = items
         ) as BudgetUiState
     }
+        .flowOn(Dispatchers.Default)
         .catch { emit(BudgetUiState.Error(it.message ?: "Failed to load budgets")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), BudgetUiState.Loading)
 
@@ -293,6 +299,7 @@ class FinanceViewModel(
             averageMonthlyExpense = annualTotal / activeMonthsCount
         ) as AnalyticsUiState
     }
+        .flowOn(Dispatchers.Default)
         .catch { emit(AnalyticsUiState.Error(it.message ?: "Failed to load analytics")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AnalyticsUiState.Loading)
 
@@ -315,13 +322,14 @@ class FinanceViewModel(
                 totalSaved = goals.sumOf { it.savedAmount }
             ) as GoalsUiState
         }
+        .flowOn(Dispatchers.Default)
         .catch { emit(GoalsUiState.Error(it.message ?: "Failed to load goals")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GoalsUiState.Loading)
 
     val settingsUiState: StateFlow<SettingsUiState> = combine(
         allCategoriesFlow,
         allTransactionsFlow,
-        repository.observeBudgetsForPeriod(FinanceFormatter.defaultYear(), FinanceFormatter.currentMonthAbbrev()),
+        repository.observeAllBudgets(),
         allGoalsFlow
     ) { cats, txs, budgets, goals ->
         SettingsUiState.Success(
@@ -332,6 +340,7 @@ class FinanceViewModel(
             totalGoals = goals.size
         ) as SettingsUiState
     }
+        .flowOn(Dispatchers.Default)
         .catch { emit(SettingsUiState.Error(it.message ?: "Failed to load settings")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState.Loading)
 
@@ -518,7 +527,14 @@ class FinanceViewModel(
     fun deleteGoal(goal: SavingsGoalEntity) {
         viewModelScope.launch {
             repository.deleteGoal(goal)
-            _events.emit(FinanceEvent.ShowMessage("Goal removed"))
+            _events.emit(FinanceEvent.GoalDeleted(goal))
+        }
+    }
+
+    fun undoDeleteGoal(goal: SavingsGoalEntity) {
+        viewModelScope.launch {
+            repository.insertGoal(goal)
+            _events.emit(FinanceEvent.ShowMessage("Goal restored"))
         }
     }
 

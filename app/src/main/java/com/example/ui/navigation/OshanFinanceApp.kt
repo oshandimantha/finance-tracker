@@ -91,7 +91,8 @@ fun OshanFinanceApp(
     val settingsState by viewModel.settingsUiState.collectAsStateWithLifecycle()
     val businessName by settingsViewModel.appName.collectAsStateWithLifecycle()
     val businessSubtitle by settingsViewModel.appSubtitle.collectAsStateWithLifecycle()
-    val appLockEnabled by settingsViewModel.appLockEnabled.collectAsStateWithLifecycle()
+    val appLockEnabledState by settingsViewModel.appLockEnabled.collectAsStateWithLifecycle()
+    val appLockEnabled = appLockEnabledState == true
     val privacyScreenEnabled by settingsViewModel.privacyScreenEnabled.collectAsStateWithLifecycle()
     val availableYears by viewModel.availableYears.collectAsStateWithLifecycle()
 
@@ -132,6 +133,16 @@ fun OshanFinanceApp(
                         )
                         if (result == SnackbarResult.ActionPerformed) {
                             viewModel.undoDeleteTransactions(event.transactions)
+                        }
+                    }
+                    is FinanceEvent.GoalDeleted -> {
+                        val result = snackbarHostState.showSnackbar(
+                            message = "Deleted goal \"${event.goal.title}\"",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Long
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.undoDeleteGoal(event.goal)
                         }
                     }
                 }

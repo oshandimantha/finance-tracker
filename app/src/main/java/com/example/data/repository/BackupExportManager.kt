@@ -172,6 +172,9 @@ object BackupExportManager {
         return root.toString(2)
     }
 
+    private const val MAX_SAFE_AMOUNT = 1_000_000_000_000.0
+    private val HEX_COLOR_REGEX = Regex("^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$")
+
     fun parseBackupJson(jsonString: String): BackupSnapshot {
         val cleaned = jsonString.trimStart('\uFEFF').trim()
         require(cleaned.isNotEmpty()) { "Backup file is empty (0 bytes)" }
@@ -181,14 +184,22 @@ object BackupExportManager {
         }
 
         val catsJson = root.getJSONArray("categories")
+        val seenCategoryIds = HashSet<Long>(catsJson.length())
         val categories = buildList {
             for (i in 0 until catsJson.length()) {
                 val obj = catsJson.getJSONObject(i)
+                val id = obj.getLong("id")
+                val name = obj.getString("name").trim()
+                val rawHex = obj.getString("hexColor").trim()
+                require(id > 0L) { "Invalid category ID in backup" }
+                require(seenCategoryIds.add(id)) { "Duplicate category ID in backup" }
+                require(name.isNotEmpty()) { "Category name cannot be blank in backup" }
+                val safeHex = if (HEX_COLOR_REGEX.matches(rawHex)) rawHex else "#64748B"
                 add(
                     CategoryEntity(
-                        id = obj.getLong("id"),
-                        name = obj.getString("name"),
-                        hexColor = obj.getString("hexColor"),
+                        id = id,
+                        name = name,
+                        hexColor = safeHex,
                         defaultType = TransactionType.fromString(obj.getString("defaultType")),
                         notes = obj.optString("notes").takeIf { it.isNotEmpty() && it != "null" },
                         icon = obj.optString("icon").takeIf { it.isNotEmpty() && it != "null" },
@@ -202,19 +213,29 @@ object BackupExportManager {
         val transactions = buildList {
             for (i in 0 until txJson.length()) {
                 val obj = txJson.getJSONObject(i)
+                val id = obj.getLong("id")
+                val description = obj.getString("description").trim()
                 val amount = obj.getDouble("amount")
-                require(amount.isFinite() && amount >= 0.0) { "Invalid transaction amount in backup" }
+                val month = obj.getString("month").trim()
+                val year = obj.getInt("year")
+                require(id > 0L) { "Invalid transaction ID in backup" }
+                require(description.isNotEmpty()) { "Transaction description cannot be blank in backup" }
+                require(amount.isFinite() && amount >= 0.0 && amount <= MAX_SAFE_AMOUNT) {
+                    "Invalid transaction amount in backup"
+                }
+                require(month in FinanceFormatter.MONTHS) { "Invalid transaction month in backup" }
+                require(year in 1900..2200) { "Invalid transaction year in backup" }
                 add(
                     TransactionEntity(
-                        id = obj.getLong("id"),
+                        id = id,
                         date = obj.getLong("date"),
-                        description = obj.getString("description"),
+                        description = description,
                         categoryId = obj.getLong("categoryId"),
                         type = TransactionType.fromString(obj.getString("type")),
                         amount = amount,
                         notes = obj.optString("notes").takeIf { it.isNotEmpty() && it != "null" },
-                        month = obj.getString("month"),
-                        year = obj.getInt("year")
+                        month = month,
+                        year = year
                     )
                 )
             }
@@ -224,15 +245,23 @@ object BackupExportManager {
         val budgets = buildList {
             for (i in 0 until budgetJson.length()) {
                 val obj = budgetJson.getJSONObject(i)
+                val id = obj.getLong("id")
                 val limit = obj.getDouble("monthlyLimit")
-                require(limit.isFinite() && limit >= 0.0) { "Invalid budget limit in backup" }
+                val year = obj.getInt("year")
+                val month = obj.getString("month").trim()
+                require(id > 0L) { "Invalid budget ID in backup" }
+                require(limit.isFinite() && limit >= 0.0 && limit <= MAX_SAFE_AMOUNT) {
+                    "Invalid budget limit in backup"
+                }
+                require(month in FinanceFormatter.MONTHS) { "Invalid budget month in backup" }
+                require(year in 1900..2200) { "Invalid budget year in backup" }
                 add(
                     BudgetEntity(
-                        id = obj.getLong("id"),
+                        id = id,
                         categoryId = obj.getLong("categoryId"),
                         monthlyLimit = limit,
-                        year = obj.getInt("year"),
-                        month = obj.getString("month")
+                        year = year,
+                        month = month
                     )
                 )
             }
@@ -242,14 +271,22 @@ object BackupExportManager {
         val goals = buildList {
             for (i in 0 until goalJson.length()) {
                 val obj = goalJson.getJSONObject(i)
+                val id = obj.getLong("id")
+                val title = obj.getString("title").trim()
                 val targetAmount = obj.getDouble("targetAmount")
                 val savedAmount = obj.getDouble("savedAmount")
-                require(targetAmount.isFinite() && targetAmount >= 0.0) { "Invalid goal target in backup" }
-                require(savedAmount.isFinite() && savedAmount >= 0.0) { "Invalid goal saved amount in backup" }
+                require(id > 0L) { "Invalid goal ID in backup" }
+                require(title.isNotEmpty()) { "Goal title cannot be blank in backup" }
+                require(targetAmount.isFinite() && targetAmount >= 0.0 && targetAmount <= MAX_SAFE_AMOUNT) {
+                    "Invalid goal target in backup"
+                }
+                require(savedAmount.isFinite() && savedAmount >= 0.0 && savedAmount <= MAX_SAFE_AMOUNT) {
+                    "Invalid goal saved amount in backup"
+                }
                 add(
                     SavingsGoalEntity(
-                        id = obj.getLong("id"),
-                        title = obj.getString("title"),
+                        id = id,
+                        title = title,
                         targetAmount = targetAmount,
                         savedAmount = savedAmount,
                         targetDate = obj.getLong("targetDate")
@@ -266,11 +303,21 @@ object BackupExportManager {
         )
     }
 
+    internal fun sanitizeSpreadsheetCell(value: String): String {
+        if (value.isEmpty()) return value
+        val first = value[0]
+        val trimmedFirst = value.trimStart().firstOrNull()
+        val triggersFormula = first in charArrayOf('=', '+', '-', '@', '\t', '\r') ||
+            (trimmedFirst != null && trimmedFirst in charArrayOf('=', '+', '-', '@'))
+        return if (triggersFormula) "'$value" else value
+    }
+
     private fun escapeCsv(value: String): String {
-        return if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
-            "\"${value.replace("\"", "\"\"")}\""
+        val safe = sanitizeSpreadsheetCell(value)
+        return if (safe.contains(",") || safe.contains("\"") || safe.contains("\n") || safe.contains("\r")) {
+            "\"${safe.replace("\"", "\"\"")}\""
         } else {
-            value
+            safe
         }
     }
 
@@ -278,7 +325,7 @@ object BackupExportManager {
         val cells = values.joinToString("") { value ->
             when (value) {
                 is Number -> """<Cell><Data ss:Type="Number">$value</Data></Cell>"""
-                else -> """<Cell><Data ss:Type="String">${escapeXml(value.toString())}</Data></Cell>"""
+                else -> """<Cell><Data ss:Type="String">${escapeXml(sanitizeSpreadsheetCell(value.toString()))}</Data></Cell>"""
             }
         }
         return "<Row>$cells</Row>"

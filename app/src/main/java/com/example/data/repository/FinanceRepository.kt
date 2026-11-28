@@ -18,6 +18,7 @@ interface FinanceRepository {
     fun observeTransactionsByPeriod(year: Int?, month: String?): Flow<List<TransactionEntity>>
     fun observeTransactionsByYear(year: Int): Flow<List<TransactionEntity>>
     fun observeBudgetsForPeriod(year: Int, month: String): Flow<List<BudgetEntity>>
+    fun observeAllBudgets(): Flow<List<BudgetEntity>>
     fun observeAllGoals(): Flow<List<SavingsGoalEntity>>
 
     suspend fun ensureSeededCategories()
@@ -87,6 +88,9 @@ class RoomFinanceRepository(
     override fun observeBudgetsForPeriod(year: Int, month: String): Flow<List<BudgetEntity>> =
         budgetDao.observeBudgetsForPeriod(year, month)
 
+    override fun observeAllBudgets(): Flow<List<BudgetEntity>> =
+        budgetDao.observeAllBudgets()
+
     override fun observeAllGoals(): Flow<List<SavingsGoalEntity>> =
         goalDao.observeAllGoals()
 
@@ -147,6 +151,7 @@ class RoomFinanceRepository(
         month: String,
         monthlyLimit: Double
     ) {
+        if (!monthlyLimit.isFinite() || monthlyLimit < 0.0) return
         val existing = budgetDao.getBudgetForCategoryPeriod(categoryId, year, month)
         val entity = existing?.copy(monthlyLimit = monthlyLimit)
             ?: BudgetEntity(
@@ -197,10 +202,12 @@ class RoomFinanceRepository(
         amount: Double,
         alsoLogSavingsTransaction: Boolean
     ) {
-        if (amount <= 0.0) return
+        if (!amount.isFinite() || amount <= 0.0) return
         database.withTransaction {
             val goal = goalDao.getGoalById(goalId) ?: return@withTransaction
-            goalDao.updateGoal(goal.copy(savedAmount = goal.savedAmount + amount))
+            val updatedSaved = goal.savedAmount + amount
+            if (!updatedSaved.isFinite()) return@withTransaction
+            goalDao.updateGoal(goal.copy(savedAmount = updatedSaved))
 
             if (alsoLogSavingsTransaction) {
                 val categories = categoryDao.getAllCategoriesOnce()
@@ -263,11 +270,17 @@ class RoomFinanceRepository(
 
     override suspend fun restoreFromSnapshot(snapshot: BackupSnapshot) {
         val categoryIds = snapshot.categories.map { it.id }.toSet()
-        require(snapshot.transactions.all { it.categoryId in categoryIds }) {
-            "Backup contains transactions referencing missing categories"
+        require(categoryIds.size == snapshot.categories.size) {
+            "Backup contains duplicate category IDs"
         }
-        require(snapshot.budgets.all { it.categoryId in categoryIds }) {
-            "Backup contains budgets referencing missing categories"
+        require(snapshot.transactions.all { it.categoryId in categoryIds && it.amount.isFinite() && it.amount >= 0.0 }) {
+            "Backup contains invalid transactions or missing categories"
+        }
+        require(snapshot.budgets.all { it.categoryId in categoryIds && it.monthlyLimit.isFinite() && it.monthlyLimit >= 0.0 }) {
+            "Backup contains invalid budgets or missing categories"
+        }
+        require(snapshot.goals.all { it.targetAmount.isFinite() && it.targetAmount >= 0.0 && it.savedAmount.isFinite() && it.savedAmount >= 0.0 }) {
+            "Backup contains invalid savings goal amounts"
         }
         database.withTransaction {
             budgetDao.deleteAllBudgets()
@@ -284,8 +297,12 @@ class RoomFinanceRepository(
 
     override suspend fun loadSampleWorkbookData(targetYear: Int, targetMonth: String) {
         database.withTransaction {
-            if (categoryDao.getAllCategoriesOnce().isEmpty()) {
-                categoryDao.insertCategories(DatabaseSeeder.defaultCategories())
+            val existingCategories = categoryDao.getAllCategoriesOnce()
+            val existingNames = existingCategories.map { it.name.lowercase() }.toSet()
+            val missingDefaults = DatabaseSeeder.defaultCategories()
+                .filter { it.name.lowercase() !in existingNames }
+            if (missingDefaults.isNotEmpty()) {
+                categoryDao.insertCategories(missingDefaults)
             }
             val cats = categoryDao.getAllCategoriesOnce().associateBy { it.name }
             transactionDao.insertTransactions(DatabaseSeeder.workbookSampleTransactions(cats))

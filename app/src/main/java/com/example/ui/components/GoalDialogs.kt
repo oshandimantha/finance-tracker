@@ -88,13 +88,17 @@ fun GoalEditorDialog(
     val invalidAmountMsg = stringResource(R.string.error_invalid_amount)
 
     if (showDatePicker) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = targetDate)
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = FinanceFormatter.localMillisToUtcMidnight(targetDate)
+        )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        state.selectedDateMillis?.let { targetDate = it }
+                        state.selectedDateMillis?.let { utcMillis ->
+                            targetDate = FinanceFormatter.utcDatePickerMillisToLocalNoon(utcMillis)
+                        }
                         showDatePicker = false
                     }
                 ) { Text("Confirm") }
@@ -155,7 +159,7 @@ fun GoalEditorDialog(
                     OutlinedTextField(
                         value = targetText,
                         onValueChange = { input ->
-                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                            if (input.isEmpty() || (input.length <= 15 && input.matches(Regex("^\\d*\\.?\\d{0,2}$")))) {
                                 targetText = input
                                 errorMsg = null
                             }
@@ -172,7 +176,7 @@ fun GoalEditorDialog(
                     OutlinedTextField(
                         value = savedText,
                         onValueChange = { input ->
-                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                            if (input.isEmpty() || (input.length <= 15 && input.matches(Regex("^\\d*\\.?\\d{0,2}$")))) {
                                 savedText = input
                                 errorMsg = null
                             }
@@ -244,11 +248,13 @@ fun GoalEditorDialog(
                     Button(
                         onClick = {
                             val target = targetText.toDoubleOrNull()
-                            val saved = savedText.toDoubleOrNull() ?: 0.0
+                            val saved = if (savedText.isBlank()) 0.0 else savedText.toDoubleOrNull()
                             when {
                                 title.isBlank() -> errorMsg = emptyTitleMsg
-                                target == null || target <= 0.0 -> errorMsg = invalidAmountMsg
-                                saved < 0.0 -> errorMsg = "Saved amount cannot be negative."
+                                target == null || !target.isFinite() || target <= 0.0 || target > 1_000_000_000_000.0 ->
+                                    errorMsg = invalidAmountMsg
+                                saved == null || !saved.isFinite() || saved < 0.0 || saved > 1_000_000_000_000.0 ->
+                                    errorMsg = "Saved amount cannot be negative."
                                 else -> onSave(existingGoal?.id, title, target, saved, targetDate)
                             }
                         },
@@ -311,7 +317,7 @@ fun GoalDepositDialog(
                     OutlinedTextField(
                         value = depositText,
                         onValueChange = { input ->
-                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                            if (input.isEmpty() || (input.length <= 15 && input.matches(Regex("^\\d*\\.?\\d{0,2}$")))) {
                                 depositText = input
                                 errorMsg = null
                             }
@@ -362,7 +368,7 @@ fun GoalDepositDialog(
                     Button(
                         onClick = {
                             val amt = depositText.toDoubleOrNull()
-                            if (amt == null || amt <= 0.0) {
+                            if (amt == null || !amt.isFinite() || amt <= 0.0 || amt > 1_000_000_000_000.0) {
                                 errorMsg = invalidAmountMsg
                             } else {
                                 onDeposit(amt, alsoLogTx)

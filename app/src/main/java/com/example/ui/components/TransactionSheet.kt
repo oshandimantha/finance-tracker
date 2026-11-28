@@ -132,13 +132,17 @@ fun TransactionEditorSheet(
     val invalidAmountMsg = stringResource(R.string.error_invalid_amount)
 
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = FinanceFormatter.localMillisToUtcMidnight(dateMillis)
+        )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        datePickerState.selectedDateMillis?.let { dateMillis = it }
+                        datePickerState.selectedDateMillis?.let { utcMillis ->
+                            dateMillis = FinanceFormatter.utcDatePickerMillisToLocalNoon(utcMillis)
+                        }
                         showDatePicker = false
                     }
                 ) {
@@ -382,7 +386,7 @@ fun TransactionEditorSheet(
             OutlinedTextField(
                 value = amountText,
                 onValueChange = { input ->
-                    if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                    if (input.isEmpty() || (input.length <= 15 && input.matches(Regex("^\\d*\\.?\\d{0,2}$")))) {
                         amountText = input
                         errorText = null
                     }
@@ -426,6 +430,14 @@ fun TransactionEditorSheet(
                     .testTag("tx_notes_input")
             )
 
+            if (categories.isEmpty()) {
+                Text(
+                    text = "No categories yet. Add a category in Budget or Settings before saving.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
             if (errorText != null) {
                 Text(
                     text = errorText!!,
@@ -453,7 +465,8 @@ fun TransactionEditorSheet(
                     onClick = {
                         val parsedAmount = amountText.toDoubleOrNull()
                         when {
-                            parsedAmount == null || parsedAmount <= 0.0 -> errorText = invalidAmountMsg
+                            parsedAmount == null || !parsedAmount.isFinite() || parsedAmount <= 0.0 || parsedAmount > 1_000_000_000_000.0 ->
+                                errorText = invalidAmountMsg
                             description.isBlank() -> errorText = emptyDescMsg
                             selectedCategory == null -> errorText = "Please choose a category."
                             else -> onSave(

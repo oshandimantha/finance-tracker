@@ -60,12 +60,20 @@ fun InteractiveDonutChart(
     modifier: Modifier = Modifier
 ) {
     val animationProgress = remember { Animatable(0f) }
-    LaunchedEffect(items) {
-        animationProgress.snapTo(0f)
-        animationProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
-        )
+    val hasData = items.isNotEmpty() && totalSpent > 0.0
+    LaunchedEffect(hasData) {
+        if (hasData) {
+            if (animationProgress.value == 0f) {
+                animationProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
+                )
+            } else {
+                animationProgress.snapTo(1f)
+            }
+        } else {
+            animationProgress.snapTo(0f)
+        }
     }
 
     val fallbackColor = MaterialTheme.colorScheme.primary
@@ -196,12 +204,17 @@ fun MonthlyExpenseBarChart(
 ) {
     var selectedIdx by remember(points) { mutableIntStateOf(-1) }
     val anim = remember { Animatable(0f) }
-    LaunchedEffect(points) {
-        anim.snapTo(0f)
-        anim.animateTo(1f, tween(600, easing = FastOutSlowInEasing))
+    val hasPoints = points.any { it.amount > 0.0 }
+    LaunchedEffect(hasPoints) {
+        if (hasPoints && anim.value == 0f) {
+            anim.animateTo(1f, tween(600, easing = FastOutSlowInEasing))
+        } else {
+            anim.snapTo(1f)
+        }
     }
 
     val maxVal = remember(points) { (points.maxOfOrNull { it.amount } ?: 0.0).coerceAtLeast(1000.0) }
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) }
     val barPrimary = MaterialTheme.colorScheme.primary
     val barHighlight = MaterialTheme.colorScheme.tertiary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
@@ -258,7 +271,6 @@ fun MonthlyExpenseBarChart(
                 val barWidth = (slotWidth * 0.54f).coerceAtLeast(8f)
 
                 // Horizontal dashed gridlines
-                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
                 for (step in 0..3) {
                     val y = chartHeight * (step / 3f)
                     drawLine(
@@ -314,12 +326,17 @@ fun CategoryTrendLineChart(
 ) {
     var selectedIdx by remember(points) { mutableIntStateOf(-1) }
     val anim = remember { Animatable(0f) }
-    LaunchedEffect(points) {
-        anim.snapTo(0f)
-        anim.animateTo(1f, tween(600, easing = FastOutSlowInEasing))
+    val hasPoints = points.any { it.amount > 0.0 }
+    LaunchedEffect(hasPoints) {
+        if (hasPoints && anim.value == 0f) {
+            anim.animateTo(1f, tween(600, easing = FastOutSlowInEasing))
+        } else {
+            anim.snapTo(1f)
+        }
     }
 
     val maxVal = remember(points) { (points.maxOfOrNull { it.amount } ?: 0.0).coerceAtLeast(1000.0) }
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) }
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val pointCenterColor = MaterialTheme.colorScheme.surface
 
@@ -364,8 +381,10 @@ fun CategoryTrendLineChart(
                     .pointerInput(points) {
                         detectTapGestures { offset ->
                             if (points.isEmpty()) return@detectTapGestures
-                            val stepX = size.width / (points.size - 1).coerceAtLeast(1).toFloat()
-                            val nearest = (offset.x / stepX).roundToInt().coerceIn(0, points.lastIndex)
+                            val horizontalPadding = 10.dp.toPx()
+                            val usableWidth = (size.width - horizontalPadding * 2).coerceAtLeast(1f)
+                            val stepX = usableWidth / (points.size - 1).coerceAtLeast(1).toFloat()
+                            val nearest = ((offset.x - horizontalPadding) / stepX).roundToInt().coerceIn(0, points.lastIndex)
                             selectedIdx = if (selectedIdx == nearest) -1 else nearest
                         }
                     }
@@ -376,7 +395,6 @@ fun CategoryTrendLineChart(
                 val usableWidth = (size.width - horizontalPadding * 2).coerceAtLeast(1f)
                 val stepX = usableWidth / (points.size - 1).coerceAtLeast(1).toFloat()
 
-                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
                 for (step in 0..3) {
                     val y = chartHeight * (step / 3f)
                     drawLine(

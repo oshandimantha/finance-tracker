@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
                     factory = SettingsViewModel.Factory(app.appPreferences)
                 )
 
-                val appLockEnabled by settingsViewModel.appLockEnabled.collectAsStateWithLifecycle()
+                val appLockEnabledState by settingsViewModel.appLockEnabled.collectAsStateWithLifecycle()
                 val privacyScreenEnabled by settingsViewModel.privacyScreenEnabled.collectAsStateWithLifecycle()
                 val appName by settingsViewModel.appName.collectAsStateWithLifecycle()
 
@@ -91,9 +91,9 @@ class MainActivity : ComponentActivity() {
                 val lifecycleOwner = LocalLifecycleOwner.current
 
                 // Re-lock whenever the app returns from background while App Lock is enabled
-                DisposableEffect(lifecycleOwner, appLockEnabled) {
+                DisposableEffect(lifecycleOwner, appLockEnabledState) {
                     val observer = LifecycleEventObserver { _, event ->
-                        if (event == Lifecycle.Event.ON_STOP && appLockEnabled) {
+                        if (event == Lifecycle.Event.ON_STOP && appLockEnabledState == true) {
                             isUnlocked = false
                         }
                     }
@@ -102,15 +102,28 @@ class MainActivity : ComponentActivity() {
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    OshanFinanceApp(
-                        viewModel = financeViewModel,
-                        settingsViewModel = settingsViewModel
-                    )
-                    if (appLockEnabled && !isUnlocked) {
-                        AppLockOverlay(
-                            appName = appName,
-                            onUnlocked = { isUnlocked = true }
-                        )
+                    when {
+                        appLockEnabledState == null -> {
+                            // Hold neutral surface until DataStore lock preference finishes loading
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("app_lock_loading_surface"),
+                                color = MaterialTheme.colorScheme.background
+                            ) {}
+                        }
+                        appLockEnabledState == true && !isUnlocked -> {
+                            AppLockOverlay(
+                                appName = appName,
+                                onUnlocked = { isUnlocked = true }
+                            )
+                        }
+                        else -> {
+                            OshanFinanceApp(
+                                viewModel = financeViewModel,
+                                settingsViewModel = settingsViewModel
+                            )
+                        }
                     }
                 }
             }

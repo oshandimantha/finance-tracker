@@ -27,11 +27,11 @@ class SettingsViewModel(
             initialValue = AppPreferences.DEFAULT_APP_SUBTITLE
         )
 
-    val appLockEnabled: StateFlow<Boolean> = appPreferences.appLockEnabledFlow
+    val appLockEnabled: StateFlow<Boolean?> = appPreferences.appLockEnabledFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = false
+            initialValue = null
         )
 
     val privacyScreenEnabled: StateFlow<Boolean> = appPreferences.privacyScreenEnabledFlow
