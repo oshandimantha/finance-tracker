@@ -6,10 +6,24 @@ import com.example.data.local.entity.SavingsGoalEntity
 import com.example.data.local.entity.TransactionEntity
 import com.example.domain.model.FinanceFormatter
 import com.example.domain.model.TransactionType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
 object BackupExportManager {
+
+    suspend fun generateCsvAsync(snapshot: BackupSnapshot): String =
+        withContext(Dispatchers.Default) { generateCsv(snapshot) }
+
+    suspend fun generateExcelSpreadsheetXmlAsync(snapshot: BackupSnapshot): String =
+        withContext(Dispatchers.Default) { generateExcelSpreadsheetXml(snapshot) }
+
+    suspend fun generateBackupJsonAsync(snapshot: BackupSnapshot): String =
+        withContext(Dispatchers.Default) { generateBackupJson(snapshot) }
+
+    suspend fun parseBackupJsonAsync(jsonString: String): BackupSnapshot =
+        withContext(Dispatchers.Default) { parseBackupJson(jsonString) }
 
     fun generateCsv(snapshot: BackupSnapshot): String {
         val catMap = snapshot.categories.associateBy { it.id }

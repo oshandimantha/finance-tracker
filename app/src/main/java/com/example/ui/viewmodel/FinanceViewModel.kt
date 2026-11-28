@@ -599,23 +599,23 @@ class FinanceViewModel(
     // Export / Backup / Restore
     suspend fun buildCsvExport(): String {
         val snapshot = repository.getExportSnapshot()
-        return BackupExportManager.generateCsv(snapshot)
+        return BackupExportManager.generateCsvAsync(snapshot)
     }
 
     suspend fun buildExcelExport(): String {
         val snapshot = repository.getExportSnapshot()
-        return BackupExportManager.generateExcelSpreadsheetXml(snapshot)
+        return BackupExportManager.generateExcelSpreadsheetXmlAsync(snapshot)
     }
 
     suspend fun buildJsonBackup(): String {
         val snapshot = repository.getExportSnapshot()
-        return BackupExportManager.generateBackupJson(snapshot)
+        return BackupExportManager.generateBackupJsonAsync(snapshot)
     }
 
     fun restoreFromBackupJson(jsonString: String) {
         viewModelScope.launch {
             try {
-                val snapshot = BackupExportManager.parseBackupJson(jsonString)
+                val snapshot = BackupExportManager.parseBackupJsonAsync(jsonString)
                 repository.restoreFromSnapshot(snapshot)
                 _events.emit(
                     FinanceEvent.ShowMessage(

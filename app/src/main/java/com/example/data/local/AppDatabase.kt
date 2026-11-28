@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
         SavingsGoalEntity::class
     ],
     version = 1,
-    exportSchema = false
+    exportSchema = true
 )
 @TypeConverters(FinanceTypeConverters::class)
 abstract class AppDatabase : RoomDatabase() {
